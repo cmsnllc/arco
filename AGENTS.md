@@ -19,6 +19,7 @@ scripts/
   pin-ladybird.sh     固定コミットを更新して stage する
   build.sh            macOS + nix でビルドする
   package-dmg.sh      ビルド結果を署名・公証済みの dmg にする (dist/ に出る)
+  make-icons.sh       assets/icon-source.png から overlay/ のアイコンを作り直す (門を中心に 1400px を切り出して約 1.43 倍にズーム)
 ```
 
 - overlay/ の中身はコミットされず `ladybird/` の作業ツリーに置かれるだけなので、`refresh-patches.sh` のパッチには入らない。PNG をパッチに入れて `patches/` を重くしないため
