@@ -1,0 +1,182 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: jigsaw <m@jgs.me>
+Date: Sun, 29 Nov 2026 02:24:05 +0900
+Subject: [PATCH 2/2] LibWebView+UI/Qt: SPIKE: Give Space B a persistent
+ profile of its own
+
+IsPrivate gains a third value, ProfileB, for the windows of Space B. As
+IsPrivate already flows to every view, process and IPC message that a
+page opens, pages that Space B opens stay in it for free. The Hub hands
+ProfileB views a BrowsingSession whose cookie jar, web storage and HSTS
+store live in their own database, next to the default one.
+
+Windows of Space A (IsPrivate::No) and Space B (IsPrivate::ProfileB)
+share tabs only within their own Space. File > New Window in Space B
+opens one.
+
+Known shortcut: code that asks "is this not private?" treats ProfileB as
+private, so Space B keeps no history or disk cache. A real profile ID
+should travel separately from IsPrivate.
+
+Throwaway spike for an Arc-like browser; not meant for upstream.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01JarFKT4XiKS3i6gw7qWG2u
+---
+ Libraries/LibWebView/Application.cpp   | 36 ++++++++++++++++++++++++--
+ Libraries/LibWebView/Application.h     |  1 +
+ Libraries/LibWebView/BrowsingSession.h |  3 +++
+ UI/Qt/Application.cpp                  |  4 +++
+ UI/Qt/BrowserWindow.cpp                |  8 +++---
+ UI/Qt/BrowserWindow.h                  |  3 ++-
+ 6 files changed, 49 insertions(+), 6 deletions(-)
+
+diff --git a/Libraries/LibWebView/Application.cpp b/Libraries/LibWebView/Application.cpp
+index f5af29e3..addaf579 100644
+--- a/Libraries/LibWebView/Application.cpp
++++ b/Libraries/LibWebView/Application.cpp
+@@ -1254,6 +1254,37 @@ NonnullRefPtr<BrowsingSession> Application::session_for_new_view(IsPrivate is_pr
+     if (is_private == IsPrivate::No)
+         return *the().m_default_session;
+ 
++    // SPIKE(spaces): Profile B keeps its cookies and web storage in a database of its own, next to the default one.
++    if (is_private == IsPrivate::ProfileB) {
++        if (the().m_profile_b_session)
++            return *the().m_profile_b_session;
++
++        auto session = BrowsingSession::create(IsPrivate::ProfileB);
++        auto database_path = LexicalPath::join(profile().paths().data, "SpaceProfileB"sv).string();
++        auto database = Database::Database::create(database_path, "Ladybird"sv);
++        auto migrated_ok = [](auto outcome) { return !outcome.is_error() && outcome.value() == Database::MigrationOutcome::Success; };
++        auto migrated = !database.is_error()
++            && migrated_ok(CookieJar::migrate_schema(*database.value()))
++            && migrated_ok(StorageJar::migrate_schema(*database.value()))
++            && migrated_ok(HSTSStore::migrate_schema(*database.value()));
++        if (migrated) {
++            session->cookie_jar = MUST(CookieJar::create(*database.value()));
++            session->storage_jar = MUST(StorageJar::create(*database.value()));
++            session->hsts_store = MUST(HSTSStore::create(*database.value()));
++        } else {
++            warnln("SPIKE: Unable to open the database of profile B at {}; it will not persist", database_path);
++            session->cookie_jar = CookieJar::create();
++            session->storage_jar = StorageJar::create();
++            session->hsts_store = HSTSStore::create();
++        }
++        session->blob_url_store = make<BlobURLStore>();
++        session->permission_manager = PermissionManager::create_for_private_session(*the().m_default_session->permission_manager);
++        session->permission_manager->register_observer(*the().m_permission_manager_observer);
++        session->permission_manager->on_deadlines_changed = [] { the().schedule_permission_expiry(); };
++        the().m_profile_b_session = session;
++        return session;
++    }
++
+     if (auto session = the().m_private_session.strong_ref())
+         return *session;
+ 
+@@ -1745,8 +1776,9 @@ ErrorOr<NonnullRefPtr<WebContentPage>> Application::open_page_for_new_tab(IsPriv
+         m_spare_web_content_process = nullptr;
+ 
+     RefPtr<WebContentClient> web_content_client;
+-    if (is_private == IsPrivate::Yes) {
+-        web_content_client = TRY(create_web_content_client(session_for_new_view(IsPrivate::Yes), allocate_page_id()));
++    // SPIKE(spaces): The spare process belongs to the default session, so profile B launches its own, as private does.
++    if (is_private != IsPrivate::No) {
++        web_content_client = TRY(create_web_content_client(session_for_new_view(is_private), allocate_page_id()));
+     } else if (m_spare_web_content_process) {
+         web_content_client = m_spare_web_content_process.release_nonnull();
+         launch_spare_web_content_process();
+diff --git a/Libraries/LibWebView/Application.h b/Libraries/LibWebView/Application.h
+index 6d2da3c6..cedfb7a7 100644
+--- a/Libraries/LibWebView/Application.h
++++ b/Libraries/LibWebView/Application.h
+@@ -723,6 +723,7 @@ private:
+     OwnPtr<DownloadStore> m_download_store;
+     RefPtr<BrowsingSession> m_default_session;
+     WeakPtr<BrowsingSession> m_private_session;
++    RefPtr<BrowsingSession> m_profile_b_session;
+     HashMap<int, WeakPtr<BrowsingSession>> m_request_server_client_sessions;
+ 
+     // The RequestServer clients of the UI process itself, which may use the cookies of any site.
+diff --git a/Libraries/LibWebView/BrowsingSession.h b/Libraries/LibWebView/BrowsingSession.h
+index 84f5fd5e..cc3cb63c 100644
+--- a/Libraries/LibWebView/BrowsingSession.h
++++ b/Libraries/LibWebView/BrowsingSession.h
+@@ -24,6 +24,9 @@ namespace WebView {
+ enum class IsPrivate : u8 {
+     No,
+     Yes,
++    // SPIKE(spaces): A second persistent profile, for the windows of Space B. It rides along wherever IsPrivate goes,
++    // so pages that Space B opens stay in it. Code that asks "is this not private?" treats it as private.
++    ProfileB,
+ };
+ 
+ // The ordinary session lives as long as the application. A private one is owned by its views and content processes,
+diff --git a/UI/Qt/Application.cpp b/UI/Qt/Application.cpp
+index 4967d80d..02bba82a 100644
+--- a/UI/Qt/Application.cpp
++++ b/UI/Qt/Application.cpp
+@@ -3210,6 +3210,10 @@ QMenuBar* Application::create_application_menu_bar(ForBrowserWindow for_browser_
+     auto* file_menu = menu_bar->addMenu("&File");
+     file_menu->addAction(new_tab_action());
+     file_menu->addAction(new_window_action());
++    // SPIKE(spaces)
++    auto* new_space_b_window_action = file_menu->addAction("New Window in Space B");
++    new_space_b_window_action->setShortcut(QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_N));
++    QObject::connect(new_space_b_window_action, &QAction::triggered, [] { Application::the().open_new_window(WebView::IsPrivate::ProfileB); });
+     file_menu->addAction(new_private_window_action());
+     file_menu->addAction(reopen_recently_closed_tab_action());
+     if (for_browser_window == ForBrowserWindow::Yes)
+diff --git a/UI/Qt/BrowserWindow.cpp b/UI/Qt/BrowserWindow.cpp
+index b7e5d4ff..2d78051f 100644
+--- a/UI/Qt/BrowserWindow.cpp
++++ b/UI/Qt/BrowserWindow.cpp
+@@ -387,7 +387,7 @@ static void space_did_open_tab(BrowserWindow& owner, Tab& tab)
+     if (!tab.space_tab_id().has_value()) {
+         tab.set_space_tab_id(s_next_space_tab_id++);
+         space_for_each_window([&](BrowserWindow& window) {
+-            if (&window != &owner)
++            if (&window != &owner && window.is_private() == owner.is_private())
+                 window.insert_space_ghost(window.tab_count(), tab);
+         });
+     }
+@@ -496,7 +496,7 @@ void BrowserWindow::space_populate_ghosts()
+     if (!is_space_window())
+         return;
+     space_for_each_window([&](BrowserWindow& window) {
+-        if (&window == this)
++        if (&window == this || window.is_private() != is_private())
+             return;
+         for (int i = 0; i < window.tab_count(); ++i) {
+             auto* tab = window.tab_at(i);
+@@ -511,7 +511,7 @@ void BrowserWindow::space_migrate_out()
+ {
+     BrowserWindow* target = nullptr;
+     space_for_each_window([&](BrowserWindow& window) {
+-        if (!target && &window != this && window.isVisible())
++        if (!target && &window != this && window.is_private() == is_private() && window.isVisible())
+             target = &window;
+     });
+     if (!target)
+@@ -1622,6 +1622,8 @@ void BrowserWindow::update_window_title(QString const& title)
+ {
+     char const* format = is_private() == WebView::IsPrivate::Yes
+         ? "%1 - " BROWSER_PRODUCT_NAME " (Private)"
++        : is_private() == WebView::IsPrivate::ProfileB
++        ? "%1 - " BROWSER_PRODUCT_NAME " (Space B)"
+         : "%1 - " BROWSER_PRODUCT_NAME;
+     setWindowTitle(QString(format).arg(title));
+ }
+diff --git a/UI/Qt/BrowserWindow.h b/UI/Qt/BrowserWindow.h
+index 083c9c83..9640c762 100644
+--- a/UI/Qt/BrowserWindow.h
++++ b/UI/Qt/BrowserWindow.h
+@@ -174,7 +174,8 @@ public:
+     void discard_tab(Tab&);
+ 
+     // SPIKE(spaces)
+-    bool is_space_window() const { return m_is_private == WebView::IsPrivate::No && m_is_popup_window == IsPopupWindow::No; }
++    // A window's Space is told by its profile: IsPrivate::No is Space A, IsPrivate::ProfileB is Space B.
++    bool is_space_window() const { return m_is_private != WebView::IsPrivate::Yes && m_is_popup_window == IsPopupWindow::No; }
+     void space_pull_tab(u64 space_tab_id);
+     int space_ghost_index(u64 space_tab_id);
+     void insert_space_ghost(int index, Tab& real);
