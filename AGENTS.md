@@ -61,6 +61,12 @@ nix-darwin 環境で踏んだ罠と、スクリプトでの回避:
 - Space は A / B の2つ固定。window の中で Space を切り替える UI はない
 - Hub によるタブの破棄 (`discard_tab`) と、再起動後の Space B の復元は未対応
 
+## ライセンス
+
+- Arco (この repo とパッチ) は BSD-2-Clause、著作権者は Coming Soon, LLC (`LICENSE`)
+- Ladybird も BSD-2-Clause (`ladybird/LICENSE`)。パッチは Ladybird のファイルを直接書き換えるので、ライセンスを揃えてファイル単位の混在を避けている。元ファイルの著作権ヘッダは書き換えない
+- ビルドしたバイナリを配布する時は、依存ライブラリのライセンスも付いてくる (Qt は LGPLv3 で動的リンク、ffmpeg はビルド設定次第で LGPL か GPL)。Ladybird のビルドが生成する `LICENSES.txt` を同梱する
+
 ## 設計ドキュメント
 
 rill の project `arc-successor` にある (`2026-11-28-arc-successor/`)。
