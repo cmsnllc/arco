@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: jigsaw <m@jgs.me>
 Date: Sun, 29 Nov 2026 02:24:05 +0900
-Subject: [PATCH 2/2] LibWebView+UI/Qt: SPIKE: Give Space B a persistent
+Subject: [PATCH 2/4] LibWebView+UI/Qt: SPIKE: Give Space B a persistent
  profile of its own
 
 IsPrivate gains a third value, ProfileB, for the windows of Space B. As

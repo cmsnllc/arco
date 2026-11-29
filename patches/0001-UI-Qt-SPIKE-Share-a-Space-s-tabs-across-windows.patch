@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: jigsaw <m@jgs.me>
 Date: Sun, 29 Nov 2026 02:03:06 +0900
-Subject: [PATCH 1/2] UI/Qt: SPIKE: Share a Space's tabs across windows
+Subject: [PATCH 1/4] UI/Qt: SPIKE: Share a Space's tabs across windows
 
 Every ordinary window shows one Space. Each tab of the Space is real in
 exactly one window and a ghost (a deferred tab with no view) in the

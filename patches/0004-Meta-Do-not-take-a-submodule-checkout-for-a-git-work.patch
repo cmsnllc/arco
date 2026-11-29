@@ -1,0 +1,28 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: arco <arco@localhost>
+Date: Sun, 29 Nov 2026 14:42:46 +0900
+Subject: [PATCH 4/4] Meta: Do not take a submodule checkout for a git worktree
+
+A submodule's .git is a file, like a worktree's, but it points into the
+superproject's .git/modules/. Taking it for a worktree put the shared
+vcpkg checkout next to the superproject, under a relative path that
+later steps resolve from another directory and then fail to find.
+---
+ Meta/ladybird.py | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/Meta/ladybird.py b/Meta/ladybird.py
+index 2558cbe9..d652047f 100755
+--- a/Meta/ladybird.py
++++ b/Meta/ladybird.py
+@@ -404,6 +404,10 @@ def find_main_ladybird_source_dir() -> Path:
+     if len(segments) != 2:
+         return LADYBIRD_SOURCE_DIR
+ 
++    # A submodule's .git is a file too, but it points into the superproject's .git/modules/, not to a worktree.
++    if "/worktrees/" not in segments[1]:
++        return LADYBIRD_SOURCE_DIR
++
+     main_worktree = Path(segments[1].strip())
+     main_worktree = main_worktree.parent.parent
+ 
