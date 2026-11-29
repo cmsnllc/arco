@@ -1,0 +1,294 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: arco <arco@localhost>
+Date: Sun, 29 Nov 2026 14:38:48 +0900
+Subject: [PATCH 3/4] Meta+UI+LibWebView: Rebrand the macOS app as Arco
+
+The app is Arco.app with bundle identifier llc.cmsn.arco, and its
+profiles, crash reports and single-instance handoff live under Arco
+rather than Ladybird, so that it never shares data with, or hands URLs
+to, an installed Ladybird. The update check is off by default, since it
+would find Ladybird's releases and Sparkle would install them over
+Arco.
+---
+ Libraries/LibCore/CMakeLists.txt          |  2 +-
+ Libraries/LibWebView/Application.cpp      |  4 ++--
+ Libraries/LibWebView/BrowserProcess.cpp   |  4 ++--
+ Libraries/LibWebView/CrashReportStore.cpp |  2 +-
+ Libraries/LibWebView/Profile.cpp          | 10 +++++-----
+ Meta/CMake/cmake_options.cmake            |  8 ++++----
+ Meta/ladybird.py                          |  6 +++---
+ UI/CMakeLists.txt                         |  2 +-
+ UI/Info.plist                             | 12 ++++++------
+ UI/Qt/ExternalURLHandler.mm               |  2 +-
+ UI/cmake/InstallRules.cmake               | 14 +++++++-------
+ 11 files changed, 33 insertions(+), 33 deletions(-)
+
+diff --git a/Libraries/LibCore/CMakeLists.txt b/Libraries/LibCore/CMakeLists.txt
+index c10e5199..d46afc29 100644
+--- a/Libraries/LibCore/CMakeLists.txt
++++ b/Libraries/LibCore/CMakeLists.txt
+@@ -133,7 +133,7 @@ if (NOT LADYBIRD_VERSION STREQUAL "")
+         set(browser_is_final_release 1)
+     endif()
+ endif()
+-string(JOIN " " browser_product_name "Ladybird" ${browser_release_stage})
++string(JOIN " " browser_product_name "Arco" ${browser_release_stage})
+ configure_file(BrowserVersion.h.in BrowserVersion.h @ONLY)
+ if (ENABLE_INSTALL_HEADERS)
+     install(FILES "${CMAKE_CURRENT_BINARY_DIR}/BrowserVersion.h" COMPONENT Lagom_Development
+diff --git a/Libraries/LibWebView/Application.cpp b/Libraries/LibWebView/Application.cpp
+index addaf579..7aef7156 100644
+--- a/Libraries/LibWebView/Application.cpp
++++ b/Libraries/LibWebView/Application.cpp
+@@ -822,7 +822,7 @@ ErrorOr<void> Application::create_profile([[maybe_unused]] Optional<StringView>
+     profile_roots.cache = LexicalPath { profile_roots.cache }.parent().string();
+ #endif
+ 
+-    m_instance_data_directory = LexicalPath::join(profile_roots.data, "Ladybird"sv).string();
++    m_instance_data_directory = LexicalPath::join(profile_roots.data, "Arco"sv).string();
+ 
+ #if defined(AK_OS_ANDROID)
+     m_profile = TRY(Profile::create_legacy(profile_roots));
+@@ -836,7 +836,7 @@ ErrorOr<void> Application::create_profile([[maybe_unused]] Optional<StringView>
+ void Application::create_mach_port_server([[maybe_unused]] ByteString const& profile_identity)
+ {
+ #if defined(AK_OS_MACOS)
+-    auto mach_process_name = ByteString::formatted("Ladybird-{}", profile_identity);
++    auto mach_process_name = ByteString::formatted("Arco-{}", profile_identity);
+     m_mach_port_server = make<IPC::MachBootstrapListener>(mach_server_name_for_process(mach_process_name, Core::System::getpid()));
+     set_mach_server_name(m_mach_port_server->server_port_name());
+ 
+diff --git a/Libraries/LibWebView/BrowserProcess.cpp b/Libraries/LibWebView/BrowserProcess.cpp
+index 36fc8ca0..f00ffddd 100644
+--- a/Libraries/LibWebView/BrowserProcess.cpp
++++ b/Libraries/LibWebView/BrowserProcess.cpp
+@@ -231,7 +231,7 @@ static Optional<pid_t> read_pid_file(StringView pid_path)
+ 
+ ErrorOr<BrowserProcess::ProcessDisposition> BrowserProcess::connect(Vector<ByteString> const& raw_urls, NewWindow new_window, StringView runtime_directory, [[maybe_unused]] StringView profile_identity, Optional<pid_t> ui_pid, Optional<UnixDateTime> replace_browser_from_before)
+ {
+-    static constexpr auto process_name = "Ladybird"sv;
++    static constexpr auto process_name = "Arco"sv;
+ 
+     auto startup_lock_path = LexicalPath::join(runtime_directory, "startup.lock"sv).string();
+     auto startup_lock = TRY(Core::File::open(startup_lock_path, Core::File::OpenMode::ReadWrite));
+@@ -413,7 +413,7 @@ ErrorOr<BrowserProcess::HandoverResult> BrowserProcess::connect_as_client(pid_t
+ {
+     // NB: Only the browser of this profile with this PID has a server of this name. A PID file that an earlier browser
+     //     left behind does not lead to one, whichever process has that PID now.
+-    auto process_name = ByteString::formatted("Ladybird-{}", profile_identity);
++    auto process_name = ByteString::formatted("Arco-{}", profile_identity);
+     auto server_port = Core::MachPort::look_up_from_bootstrap_server(mach_server_name_for_process(process_name, pid));
+     if (server_port.is_error())
+         return HandoverResult { Handover::BrowserIsGone };
+diff --git a/Libraries/LibWebView/CrashReportStore.cpp b/Libraries/LibWebView/CrashReportStore.cpp
+index 5a2c47b1..23374187 100644
+--- a/Libraries/LibWebView/CrashReportStore.cpp
++++ b/Libraries/LibWebView/CrashReportStore.cpp
+@@ -38,7 +38,7 @@ using namespace Core::CrashReportData;
+ 
+ ByteString CrashReportStore::default_directory()
+ {
+-    return LexicalPath::join(Core::StandardPaths::user_data_directory(), "Ladybird"sv, "CrashReports"sv).string();
++    return LexicalPath::join(Core::StandardPaths::user_data_directory(), "Arco"sv, "CrashReports"sv).string();
+ }
+ 
+ // The browser's own store. It moves into the profile once the profile is known.
+diff --git a/Libraries/LibWebView/Profile.cpp b/Libraries/LibWebView/Profile.cpp
+index 918ec037..f86ff63d 100644
+--- a/Libraries/LibWebView/Profile.cpp
++++ b/Libraries/LibWebView/Profile.cpp
+@@ -17,7 +17,7 @@ namespace WebView {
+ 
+ static ByteString profile_path(StringView root, StringView identifier)
+ {
+-    return LexicalPath::join(root, "Ladybird"sv, "Profiles"sv, identifier).string();
++    return LexicalPath::join(root, "Arco"sv, "Profiles"sv, identifier).string();
+ }
+ 
+ static ErrorOr<void> create_profile_directories(ProfilePaths const& paths)
+@@ -161,11 +161,11 @@ ErrorOr<Profile> Profile::create(ProfileSelection const& selection, ProfileRoots
+ ErrorOr<Profile> Profile::create_legacy(ProfileRoots const& roots)
+ {
+     ProfilePaths paths {
+-        .config = LexicalPath::join(roots.config, "Ladybird"sv).string(),
+-        .data = LexicalPath::join(roots.data, "Ladybird"sv).string(),
+-        .cache = LexicalPath::join(roots.cache, "Ladybird"sv).string(),
++        .config = LexicalPath::join(roots.config, "Arco"sv).string(),
++        .data = LexicalPath::join(roots.data, "Arco"sv).string(),
++        .cache = LexicalPath::join(roots.cache, "Arco"sv).string(),
+         .runtime = roots.runtime,
+-        .identity = LexicalPath::join(roots.data, "Ladybird"sv).string(),
++        .identity = LexicalPath::join(roots.data, "Arco"sv).string(),
+     };
+ 
+     TRY(create_profile_directories(paths));
+diff --git a/Meta/CMake/cmake_options.cmake b/Meta/CMake/cmake_options.cmake
+index 6fce69f0..da370d80 100644
+--- a/Meta/CMake/cmake_options.cmake
++++ b/Meta/CMake/cmake_options.cmake
+@@ -37,7 +37,7 @@ option(LADYBIRD_BUILD_QT "Build and bundle Qt with vcpkg on Linux" OFF)
+ option(ENABLE_INSTALL_HEADERS "Enable installing headers" ON)
+ option(ENABLE_INSTALL_FREEDESKTOP_FILES "Enable installing .desktop and .service files" ${freedesktop_files_default})
+ option(LADYBIRD_ENABLE_CPPTRACE "Enable use of cpptrace as the default library for stacktraces. If not available falls back to backtrace.h" ON)
+-option(LADYBIRD_ENABLE_UPDATE_CHECK "Check for newer releases of Ladybird" ON)
++option(LADYBIRD_ENABLE_UPDATE_CHECK "Check for newer releases of Ladybird (off in Arco: it would find Ladybird's releases)" OFF)
+ option(LADYBIRD_ENABLE_SPARKLE "Update the macOS app with Sparkle" ON)
+ if (NOT LADYBIRD_ENABLE_UPDATE_CHECK)
+     # Sparkle only installs the releases that the update check finds.
+@@ -50,14 +50,14 @@ if (LADYBIRD_GENERATE_SYMBOL_FILES AND MSVC)
+ endif()
+ option(LADYBIRD_BASELINE_CPU_TARGET "Use a common CPU baseline for portable binaries and ccache sharing" OFF)
+ 
+-set(LADYBIRD_VERSION "" CACHE STRING "Version of a release, such as 2026.46.0")
++set(LADYBIRD_VERSION "$ENV{LADYBIRD_VERSION}" CACHE STRING "Version of a release, such as 2026.46.0 (Arco: defaults to the LADYBIRD_VERSION environment variable)")
+ set(LADYBIRD_BROWSER_VERSION "${PROJECT_VERSION}")
+ 
+ # Development builds have a bundle identifier of their own, so that macOS does not take them for copies of the release.
+-set(LADYBIRD_BUNDLE_IDENTIFIER "org.ladybird.Ladybird.Development")
++set(LADYBIRD_BUNDLE_IDENTIFIER "llc.cmsn.arco.Development")
+ if (NOT LADYBIRD_VERSION STREQUAL "")
+     set(LADYBIRD_BROWSER_VERSION "${LADYBIRD_VERSION}")
+-    set(LADYBIRD_BUNDLE_IDENTIFIER "org.ladybird.Ladybird")
++    set(LADYBIRD_BUNDLE_IDENTIFIER "llc.cmsn.arco")
+ endif()
+ 
+ # The stage of development that releases are in, if any, such as Alpha or Beta.
+diff --git a/Meta/ladybird.py b/Meta/ladybird.py
+index ade39938..2558cbe9 100755
+--- a/Meta/ladybird.py
++++ b/Meta/ladybird.py
+@@ -479,7 +479,7 @@ HELPER_EXECUTABLE_NAMES = {
+ def executable_path(host_system: HostSystem, build_dir: Path, target: str) -> Path:
+     name = HELPER_EXECUTABLE_NAMES.get(target, target)
+     if host_system == HostSystem.macOS and (target == "ladybird" or target in HELPER_EXECUTABLE_NAMES):
+-        return build_dir.joinpath("bin", "Ladybird.app", "Contents", "MacOS", name)
++        return build_dir.joinpath("bin", "Arco.app", "Contents", "MacOS", name)
+     # Elsewhere, the helpers are built into libexec, except on Windows, where everything is next to the browser.
+     if host_system != HostSystem.Windows and target in HELPER_EXECUTABLE_NAMES and target != "WebDriver":
+         return build_dir.joinpath("libexec", name)
+@@ -509,7 +509,7 @@ def debug_main(host_system: HostSystem, build_dir: Path, target: str, debugger:
+         gdb_args.extend(["-ex" if debugger == "gdb" else "-o", cmd])
+ 
+     if target == "ladybird" and host_system == HostSystem.macOS:
+-        gdb_args.append(str(build_dir.joinpath("bin", "Ladybird.app")))
++        gdb_args.append(str(build_dir.joinpath("bin", "Arco.app")))
+     elif host_system == HostSystem.Windows:
+         gdb_args.append(str(build_dir.joinpath("bin", HELPER_EXECUTABLE_NAMES.get(target, target) + ".exe")))
+     else:
+@@ -526,7 +526,7 @@ def profile_main(host_system: HostSystem, build_dir: Path, target: str, args: li
+     valgrind_args = ["valgrind", "--tool=callgrind", "--instr-atstart=yes"]
+ 
+     if target == "ladybird" and host_system == HostSystem.macOS:
+-        valgrind_args.append(str(build_dir.joinpath("bin", "Ladybird.app")))
++        valgrind_args.append(str(build_dir.joinpath("bin", "Arco.app")))
+     else:
+         valgrind_args.append(str(executable_path(host_system, build_dir, target)))
+ 
+diff --git a/UI/CMakeLists.txt b/UI/CMakeLists.txt
+index 524499ca..f101ac1f 100644
+--- a/UI/CMakeLists.txt
++++ b/UI/CMakeLists.txt
+@@ -22,7 +22,7 @@ if (APPLE)
+     # NB: The application bundle is put together here rather than by CMake, which would name the bundle after the
+     #     executable. The executable shares its lowercase name with the other platforms, so that pgrep finds it along
+     #     with the helpers, which live next to it.
+-    set(LADYBIRD_BUNDLE_DIR "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/Ladybird.app")
++    set(LADYBIRD_BUNDLE_DIR "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/Arco.app")
+ endif()
+ 
+ if (APPLE AND LADYBIRD_ENABLE_SPARKLE)
+diff --git a/UI/Info.plist b/UI/Info.plist
+index 996a8bf4..5e889b40 100644
+--- a/UI/Info.plist
++++ b/UI/Info.plist
+@@ -11,11 +11,11 @@
+         <key>CFBundlePackageType</key>
+         <string>APPL</string>
+         <key>CFBundleGetInfoString</key>
+-        <string>Ladybird</string>
++        <string>Arco</string>
+         <key>CFBundleName</key>
+-        <string>Ladybird</string>
++        <string>Arco</string>
+         <key>CFBundleDisplayName</key>
+-        <string>Ladybird</string>
++        <string>Arco</string>
+         <key>CFBundleSignature</key>
+         <string></string>
+         <key>CFBundleExecutable</key>
+@@ -33,11 +33,11 @@
+         <key>NSHighResolutionCapable</key>
+         <string>True</string>
+         <key>NSLocationUsageDescription</key>
+-        <string>Ladybird needs your location to provide it to websites that request geolocation access.</string>
++        <string>Arco needs your location to provide it to websites that request geolocation access.</string>
+         <key>NSLocationWhenInUseUsageDescription</key>
+-        <string>Ladybird needs your location to provide it to websites that request geolocation access.</string>
++        <string>Arco needs your location to provide it to websites that request geolocation access.</string>
+         <key>NSMicrophoneUsageDescription</key>
+-        <string>Ladybird needs access to your microphone to provide audio capture to websites that request it.</string>
++        <string>Arco needs access to your microphone to provide audio capture to websites that request it.</string>
+         <key>CFBundleDocumentTypes</key>
+         <array>
+             <dict>
+diff --git a/UI/Qt/ExternalURLHandler.mm b/UI/Qt/ExternalURLHandler.mm
+index 581c46ca..6f952aff 100644
+--- a/UI/Qt/ExternalURLHandler.mm
++++ b/UI/Qt/ExternalURLHandler.mm
+@@ -86,7 +86,7 @@ void resolve_external_url_handler(URL::URL const& url, WebView::ExternalURLHandl
+     bool is_ladybird = false;
+     if (auto* bundle_identifier = [[NSBundle bundleWithURL:application_url] bundleIdentifier]; bundle_identifier != nil) {
+         auto* own_identifier = [[NSBundle mainBundle] bundleIdentifier];
+-        is_ladybird = [bundle_identifier caseInsensitiveCompare:@"org.ladybird.Ladybird"] == NSOrderedSame
++        is_ladybird = [bundle_identifier caseInsensitiveCompare:@"llc.cmsn.arco"] == NSOrderedSame
+             || (own_identifier != nil && [bundle_identifier caseInsensitiveCompare:own_identifier] == NSOrderedSame);
+     }
+ 
+diff --git a/UI/cmake/InstallRules.cmake b/UI/cmake/InstallRules.cmake
+index b20e9f26..7cf8bb1d 100644
+--- a/UI/cmake/InstallRules.cmake
++++ b/UI/cmake/InstallRules.cmake
+@@ -5,7 +5,7 @@ include(GNUInstallDirs)
+ set(package Ladybird)
+ 
+ if (APPLE)
+-    set(ladybird_executable_install_dir bundle/Ladybird.app/Contents/MacOS)
++    set(ladybird_executable_install_dir bundle/Arco.app/Contents/MacOS)
+     set(ladybird_helper_install_dir ${ladybird_executable_install_dir})
+ else()
+     set(ladybird_executable_install_dir ${CMAKE_INSTALL_BINDIR})
+@@ -70,7 +70,7 @@ list(REMOVE_ITEM all_required_lagom_libraries ladybird)
+ if (APPLE)
+     # The build puts the application bundle together around the executables, and the install does the same with the
+     # parts of it that the build made.
+-    set(bundle_contents_dir bundle/Ladybird.app/Contents)
++    set(bundle_contents_dir bundle/Arco.app/Contents)
+     install(FILES "${LADYBIRD_BUNDLE_DIR}/Contents/Info.plist" DESTINATION ${bundle_contents_dir} COMPONENT ladybird_Runtime)
+     install(FILES "${LADYBIRD_BUNDLE_DIR}/Contents/Resources/app_icon.icns" DESTINATION ${bundle_contents_dir}/Resources
+         COMPONENT ladybird_Runtime)
+@@ -84,10 +84,10 @@ if (APPLE)
+     endif()
+     install_ladybird_resources(${bundle_contents_dir}/Resources ladybird_Runtime)
+ 
+-    # Copy the shared libraries from lib/ to Ladybird.app/Contents/lib. Static libraries are linked into the executables,
++    # Copy the shared libraries from lib/ to Arco.app/Contents/lib. Static libraries are linked into the executables,
+     # so nothing loads them from the bundle.
+     install(CODE "
+-    set(contents_dir \$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/bundle/Ladybird.app/Contents)
++    set(contents_dir \$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/bundle/Arco.app/Contents)
+     set(lib_dir \$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_LIBDIR})
+     if (IS_ABSOLUTE ${CMAKE_INSTALL_LIBDIR})
+       set(lib_dir \$ENV{DESTDIR}${CMAKE_INSTALL_LIBDIR})
+@@ -122,9 +122,9 @@ if (vcpkg_runtime_dependencies)
+     set(vcpkg_library_install_dir ${CMAKE_INSTALL_LIBDIR})
+     set(qt_plugins "")
+     if (APPLE)
+-        set(vcpkg_library_install_dir bundle/Ladybird.app/Contents/lib)
+-        set(qt_plugins_dir bundle/Ladybird.app/Contents/PlugIns)
+-        set(qt_conf_dir bundle/Ladybird.app/Contents/Resources)
++        set(vcpkg_library_install_dir bundle/Arco.app/Contents/lib)
++        set(qt_plugins_dir bundle/Arco.app/Contents/PlugIns)
++        set(qt_conf_dir bundle/Arco.app/Contents/Resources)
+         set(qt_conf_plugins PlugIns)
+ 
+         get_target_property(qt_core_type Qt6::Core TYPE)
